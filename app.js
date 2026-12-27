@@ -158,8 +158,6 @@ let transactions = JSON.parse(localStorage.getItem('butterFinanceTx')) || [];
 let portfolioSnapshots = JSON.parse(localStorage.getItem('butterFinancePortfolio')) || [];
 let pendingCsvRows = [];
 let editingTxId = null;
-const txSubmitBtn = txForm.querySelector('button[type="submit"]');
-const defaultSubmitText = txSubmitBtn ? txSubmitBtn.textContent : 'Přidat transakci';
 
 // Odkazy na prvky v HTML
 const txType = document.getElementById('txType');
@@ -170,6 +168,8 @@ const txTitle = document.getElementById('txTitle');
 const txAmount = document.getElementById('txAmount');
 const txDate = document.getElementById('txDate');
 const txForm = document.getElementById('transactionForm');
+const txSubmitBtn = txForm.querySelector('button[type="submit"]');
+const defaultSubmitText = txSubmitBtn ? txSubmitBtn.textContent : 'Přidat transakci';
 const txList = document.getElementById('transactionList');
 const duplicateWarning = document.getElementById('duplicateWarning');
 const toggleThemeBtn = document.getElementById('toggleThemeBtn');
