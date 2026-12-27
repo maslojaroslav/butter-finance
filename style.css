@@ -242,3 +242,60 @@ th {
 .delete-btn:hover {
   color: var(--red);
 }
+/* --- MODERNÍ LIŠTA PRO PŘIHLÁŠENÍ --- */
+.auth-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 18px;
+  margin-bottom: 20px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(8px);
+}
+
+body.light-mode .auth-bar {
+  background: rgba(15, 36, 30, 0.04);
+  border: 1px solid rgba(15, 36, 30, 0.1);
+}
+
+#user-info {
+  font-size: 0.9rem;
+  font-weight: 500;
+  opacity: 0.9;
+}
+
+#login-btn,
+#logout-btn {
+  padding: 8px 16px;
+  border: none;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.2s ease;
+}
+
+#login-btn {
+  background-color: #00c48c;
+  color: #0b192c;
+}
+
+#login-btn:hover {
+  background-color: #00d296;
+  transform: translateY(-1px);
+}
+
+#logout-btn {
+  background-color: transparent;
+  color: #ff5c6c;
+  border: 1px solid rgba(255, 92, 108, 0.4);
+}
+
+#logout-btn:hover {
+  background-color: rgba(255, 92, 108, 0.1);
+}
