@@ -1,0 +1,775 @@
+// --- FIREBASE NASTAVENÍ ---
+const firebaseConfig = {
+  apiKey: "AIzaSyDEK8J0mYfS2EJiqS0SCYVRy2i9OiAg_c4",
+  authDomain: "butterfinance-c7e53.firebaseapp.com",
+  projectId: "butterfinance-c7e53",
+  storageBucket: "butterfinance-c7e53.firebasestorage.app",
+  messagingSenderId: "485750945564",
+  appId: "1:485750945564:web:38806a5ea5c3b265fd6cd9"
+};
+
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.firestore();
+const googleProvider = new firebase.auth.GoogleAuthProvider();
+
+// --- UKLÁDÁNÍ A NAČÍTÁNÍ Z FIRESTORE ---
+const USER_DOC_REF = db.collection("butterFinance").doc("mainData");
+
+// Uloží transakce do cloudu (jen pokud je uživatel přihlášený)
+function saveTransactionsToCloud(transactionsArray) {
+  if (!auth.currentUser) return;
+  USER_DOC_REF.set(
+    { transactions: transactionsArray, updatedAt: new Date().toISOString() },
+    { merge: true }
+  ).catch((error) => {
+    console.error("Chyba při ukládání transakcí do cloudu:", error);
+  });
+}
+
+// Načte transakce z cloudu po přihlášení
+function loadTransactionsFromCloud() {
+  if (!auth.currentUser) return;
+  USER_DOC_REF.get()
+    .then((doc) => {
+      if (doc.exists && Array.isArray(doc.data().transactions)) {
+        transactions = doc.data().transactions;
+        localStorage.setItem("butterFinanceTx", JSON.stringify(transactions));
+        console.log("Transakce načteny z cloudu:", transactions.length);
+        renderAll();
+      }
+    })
+    .catch((error) => {
+      console.error("Chyba při načítání transakcí z cloudu:", error);
+    });
+}
+
+// Uloží portfolio do cloudu (jen pokud je uživatel přihlášený)
+function savePortfolioToCloud(portfolioArray) {
+  if (!auth.currentUser) return;
+  USER_DOC_REF.set(
+    { portfolio: portfolioArray, portfolioUpdatedAt: new Date().toISOString() },
+    { merge: true }
+  ).catch((error) => {
+    console.error("Chyba při ukládání portfolia do cloudu:", error);
+  });
+}
+
+// Načte portfolio z cloudu po přihlášení
+function loadPortfolioFromCloud() {
+  if (!auth.currentUser) return;
+  USER_DOC_REF.get()
+    .then((doc) => {
+      if (doc.exists && Array.isArray(doc.data().portfolio)) {
+        portfolioSnapshots = doc.data().portfolio;
+        localStorage.setItem("butterFinancePortfolio", JSON.stringify(portfolioSnapshots));
+        console.log("Portfolio načteno z cloudu:", portfolioSnapshots.length);
+        renderPortfolio();
+      }
+    })
+    .catch((error) => {
+      console.error("Chyba při načítání portfolia z cloudu:", error);
+    });
+}
+
+// Připojení tlačítek pro přihlášení / odhlášení
+const loginBtn = document.getElementById("login-btn");
+const logoutBtn = document.getElementById("logout-btn");
+const userInfo = document.getElementById("user-info");
+
+if (loginBtn && logoutBtn && userInfo) {
+  loginBtn.addEventListener("click", () => {
+    auth.signInWithPopup(googleProvider).catch((error) => {
+      alert("Chyba při přihlášení: " + error.message);
+    });
+  });
+
+  logoutBtn.addEventListener("click", () => {
+    auth.signOut();
+  });
+
+  // Sledování stavu přihlášení (změní text a viditelnost tlačítek)
+  auth.onAuthStateChanged((user) => {
+    if (user) {
+      userInfo.textContent = "Přihlášen: " + user.email;
+      loginBtn.style.display = "none";
+      logoutBtn.style.display = "inline-block";
+      loadTransactionsFromCloud();
+      loadPortfolioFromCloud();
+    } else {
+      userInfo.textContent = "Nepřihlášeno";
+      loginBtn.style.display = "inline-block";
+      logoutBtn.style.display = "none";
+    }
+  });
+}
+
+// Tvoje kategorie rozdělené podle typu transakce
+const CATEGORIES = {
+  income: [
+    'Výplata',
+    'OSVČ',
+    'Dividendy & úroky',
+    'Dary',
+    'Vratka z daní',
+    'Výběr investic',
+    'Ostatní příjmy'
+  ],
+  expense: [
+    'Bydlení',
+    'Jídlo',
+    'Restaurace a donáška',
+    'Auto',
+    'Sport',
+    'Oblečení',
+    'Děti',
+    'Ostatní výdaje'
+  ],
+  investment: [
+    'Trading212 (ETF / Akcie)',
+    'Portu (Děti)',
+    'Spořicí účet'
+  ]
+};
+
+// Podkategorie
+const SUBCATEGORIES = {
+  'Děti': ['Školka', 'Kroužky', 'Oblečení', 'Dárky', 'Spoření']
+};
+
+// Pravidla pro automatické rozpoznání kategorií při importu CSV
+const AUTO_CATEGORY_RULES = [
+  { keywords: ['lidl', 'albert', 'billa', 'kaufland', 'tesco', 'penny', 'rohlik', 'kosik'], type: 'expense', category: 'Jídlo' },
+  { keywords: ['wolt', 'foodora', 'bolt food', 'restaurace', 'bistro', 'kfc', 'mcdonald', 'pizza', 'kavarna', 'starbucks'], type: 'expense', category: 'Restaurace a donáška' },
+  { keywords: ['shell', 'benzina', 'orlen', 'mol', 'omv', 'parkovani', 'dalnicni', 'pneuservis', 'stk'], type: 'expense', category: 'Auto' },
+  { keywords: ['najem', 'energie', 'cez', 'eon', 'pre', 'prazska plynarenska', 'internet', 'vodafone', 'o2', 't-mobile', 'hypoteka'], type: 'expense', category: 'Bydlení' },
+  { keywords: ['decathlon', 'sportisimo', 'fitness', 'gym', 'bazen', 'multisport'], type: 'expense', category: 'Sport' },
+  { keywords: ['hm', 'h&m', 'zara', 'reserved', 'pepco', 'about you', 'zalando', 'deichmann'], type: 'expense', category: 'Oblečení' },
+  { keywords: ['skolka', 'krouzek', 'krouzky', 'hracky', 'alza'], type: 'expense', category: 'Děti' },
+  { keywords: ['mzda', 'vyplata', 'salary'], type: 'income', category: 'Výplata' },
+  { keywords: ['dividenda', 'dividend', 'urok', 'interest'], type: 'income', category: 'Dividendy & úroky' },
+  { keywords: ['trading212', 'trading 212', 't212'], type: 'investment', category: 'Trading212 (ETF / Akcie)' },
+  { keywords: ['portu'], type: 'investment', category: 'Portu (Děti)' },
+  { keywords: ['sporici', 'spořicí'], type: 'investment', category: 'Spořicí účet' }
+];
+
+// Načtení uložených dat z localStorage
+let transactions = JSON.parse(localStorage.getItem('butterFinanceTx')) || [];
+let portfolioSnapshots = JSON.parse(localStorage.getItem('butterFinancePortfolio')) || [];
+let pendingCsvRows = [];
+
+// Odkazy na prvky v HTML
+const txType = document.getElementById('txType');
+const txAccount = document.getElementById('txAccount');
+const txCategory = document.getElementById('txCategory');
+const txSubcategory = document.getElementById('txSubcategory');
+const txTitle = document.getElementById('txTitle');
+const txAmount = document.getElementById('txAmount');
+const txDate = document.getElementById('txDate');
+const txForm = document.getElementById('transactionForm');
+const txList = document.getElementById('transactionList');
+const duplicateWarning = document.getElementById('duplicateWarning');
+const toggleThemeBtn = document.getElementById('toggleThemeBtn');
+const clearAllBtn = document.getElementById('clearAllBtn');
+
+// CSV prvky
+const csvAccount = document.getElementById('csvAccount');
+const csvFileInput = document.getElementById('csvFileInput');
+const parseCsvBtn = document.getElementById('parseCsvBtn');
+const csvStatus = document.getElementById('csvStatus');
+const csvPreviewContainer = document.getElementById('csvPreviewContainer');
+const csvPreviewList = document.getElementById('csvPreviewList');
+const cancelCsvBtn = document.getElementById('cancelCsvBtn');
+const confirmCsvBtn = document.getElementById('confirmCsvBtn');
+
+// Portfolio prvky
+const portfolioForm = document.getElementById('portfolioForm');
+const pfDate = document.getElementById('pfDate');
+const pfAccount = document.getElementById('pfAccount');
+const pfValue = document.getElementById('pfValue');
+const portfolioList = document.getElementById('portfolioList');
+const portfolioTableWrapper = document.getElementById('portfolioTableWrapper');
+
+// Nastaví dnešní datum ve formulářích
+txDate.valueAsDate = new Date();
+pfDate.valueAsDate = new Date();
+
+// Grafy
+let expenseChart = null;
+let overviewChart = null;
+let portfolioChart = null;
+
+// Fingerprint proti duplicitám
+function createTxFingerprint(date, amount, account, title) {
+  return `${date}|${Number(amount).toFixed(2)}|${account}|${title.trim().toLowerCase()}`;
+}
+
+function updateSubcategoryOptions() {
+  const subs = SUBCATEGORIES[txCategory.value];
+  if (subs && subs.length > 0) {
+    txSubcategory.innerHTML = '';
+    subs.forEach(sub => {
+      const opt = document.createElement('option');
+      opt.value = sub;
+      opt.textContent = sub;
+      txSubcategory.appendChild(opt);
+    });
+    txSubcategory.style.display = 'block';
+  } else {
+    txSubcategory.style.display = 'none';
+    txSubcategory.innerHTML = '';
+  }
+}
+
+function updateCategoryOptions() {
+  const type = txType.value;
+  txCategory.innerHTML = '';
+  CATEGORIES[type].forEach(cat => {
+    const opt = document.createElement('option');
+    opt.value = cat;
+    opt.textContent = cat;
+    txCategory.appendChild(opt);
+  });
+  updateSubcategoryOptions();
+}
+
+function formatCZK(num) {
+  return Math.round(num).toLocaleString('cs-CZ') + ' Kč';
+}
+
+function saveTransactions() {
+  localStorage.setItem('butterFinanceTx', JSON.stringify(transactions));
+  saveTransactionsToCloud(transactions);
+}
+
+function savePortfolio() {
+  localStorage.setItem('butterFinancePortfolio', JSON.stringify(portfolioSnapshots));
+  savePortfolioToCloud(portfolioSnapshots);
+}
+
+// Přidání nové transakce z formuláře
+txForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  duplicateWarning.style.display = 'none';
+
+  const finalCategory = txSubcategory.value
+    ? `${txCategory.value} – ${txSubcategory.value}`
+    : txCategory.value;
+
+  const newTx = {
+    id: Date.now().toString() + Math.random().toString(36).slice(2, 6),
+    fingerprint: createTxFingerprint(txDate.value, txAmount.value, txAccount.value, txTitle.value),
+    type: txType.value,
+    account: txAccount.value,
+    category: finalCategory,
+    title: txTitle.value.trim(),
+    amount: Number(txAmount.value),
+    date: txDate.value
+  };
+
+  if (transactions.some(t => t.fingerprint === newTx.fingerprint)) {
+    duplicateWarning.style.display = 'block';
+    return;
+  }
+
+  transactions.unshift(newTx);
+  saveTransactions();
+  renderAll();
+  txTitle.value = '';
+  txAmount.value = '';
+});
+
+function deleteTransaction(id) {
+  transactions = transactions.filter(t => t.id !== id);
+  saveTransactions();
+  renderAll();
+}
+
+clearAllBtn.addEventListener('click', () => {
+  if (transactions.length === 0) return;
+  if (confirm('Opravdu chceš smazat všechny zadané transakce?')) {
+    transactions = [];
+    saveTransactions();
+    renderAll();
+  }
+});
+
+// Přepínač motivu
+toggleThemeBtn.addEventListener('click', () => {
+  document.body.classList.toggle('light-mode');
+  const isLight = document.body.classList.contains('light-mode');
+  toggleThemeBtn.textContent = isLight ? '🌙 Tmavý režim' : '☀️ Světlý režim';
+  renderCharts();
+  renderPortfolioChart();
+});
+
+// ==========================================
+// IMPORT CSV SOUBORŮ
+// ==========================================
+
+function detectDelimiter(headerLine) {
+  const semis = (headerLine.match(/;/g) || []).length;
+  const commas = (headerLine.match(/,/g) || []).length;
+  return semis >= commas ? ';' : ',';
+}
+
+function splitCsvLine(line, delimiter) {
+  const result = [];
+  let current = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      inQuotes = !inQuotes;
+    } else if (ch === delimiter && !inQuotes) {
+      result.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  result.push(current.trim());
+  return result;
+}
+
+function normalizeDate(rawDate) {
+  if (!rawDate) return new Date().toISOString().slice(0, 10);
+  const cleaned = rawDate.replace(/"/g, '').trim();
+  const isoMatch = cleaned.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+  const czMatch = cleaned.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/);
+  if (czMatch) return `${czMatch[3]}-${czMatch[2].padStart(2, '0')}-${czMatch[1].padStart(2, '0')}`;
+  const slashMatch = cleaned.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (slashMatch) return `${slashMatch[3]}-${slashMatch[2].padStart(2, '0')}-${slashMatch[1].padStart(2, '0')}`;
+  return new Date().toISOString().slice(0, 10);
+}
+
+function normalizeAmount(rawAmount) {
+  if (!rawAmount) return NaN;
+  const cleaned = rawAmount
+    .replace(/"/g, '')
+    .replace(/\s+/g, '')
+    .replace(/Kč|CZK|EUR|USD/gi, '')
+    .replace(',', '.');
+  return parseFloat(cleaned);
+}
+
+function guessCategory(title, rawAmount, account) {
+  const lower = title.toLowerCase();
+  for (const rule of AUTO_CATEGORY_RULES) {
+    if (rule.keywords.some(kw => lower.includes(kw))) {
+      return { type: rule.type, category: rule.category, needsReview: false };
+    }
+  }
+  if (account === 'Trading212') {
+    return { type: 'investment', category: 'Trading212 (ETF / Akcie)', needsReview: false };
+  }
+  if (account === 'Portu (Děti)') {
+    return { type: 'investment', category: 'Portu (Děti)', needsReview: false };
+  }
+  if (rawAmount > 0) {
+    return { type: 'income', category: 'Ostatní příjmy', needsReview: true };
+  }
+  return { type: 'expense', category: 'Ostatní výdaje', needsReview: true };
+}
+
+parseCsvBtn.addEventListener('click', () => {
+  const file = csvFileInput.files[0];
+  if (!file) {
+    csvStatus.textContent = 'Nejprve prosím vyber CSV soubor.';
+    return;
+  }
+
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const text = e.target.result;
+    const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
+    if (lines.length < 2) {
+      csvStatus.textContent = 'Soubor neobsahuje dostatek řádků.';
+      return;
+    }
+
+    const delimiter = detectDelimiter(lines[0]);
+    const headers = splitCsvLine(lines[0], delimiter).map(h => h.toLowerCase());
+
+    let dateIdx = headers.findIndex(h => h.includes('datum') || h.includes('date') || h.includes('time'));
+    let amountIdx = headers.findIndex(h => h.includes('částka') || h.includes('castka') || h.includes('amount') || h.includes('total') || h.includes('objem'));
+    let titleIdx = headers.findIndex(h => h.includes('popis') || h.includes('název') || h.includes('nazev') || h.includes('zpráva') || h.includes('protistran') || h.includes('poznámka') || h.includes('ticker') || h.includes('name') || h.includes('description'));
+
+    if (dateIdx === -1) dateIdx = 0;
+    if (amountIdx === -1) amountIdx = 1;
+    if (titleIdx === -1) titleIdx = 2;
+
+    const selectedAcc = csvAccount.value;
+    pendingCsvRows = [];
+    let duplicateCount = 0;
+
+    for (let i = 1; i < lines.length; i++) {
+      const cols = splitCsvLine(lines[i], delimiter);
+      if (cols.length < 2) continue;
+
+      const date = normalizeDate(cols[dateIdx]);
+      const rawAmount = normalizeAmount(cols[amountIdx]);
+      if (isNaN(rawAmount) || rawAmount === 0) continue;
+
+      const absAmount = Math.abs(rawAmount);
+      const title = (cols[titleIdx] || `Import z ${selectedAcc}`).replace(/"/g, '').trim();
+      const fingerprint = createTxFingerprint(date, absAmount, selectedAcc, title);
+
+      if (transactions.some(t => t.fingerprint === fingerprint)) {
+        duplicateCount++;
+        continue;
+      }
+
+      const guess = guessCategory(title, rawAmount, selectedAcc);
+      pendingCsvRows.push({
+        date,
+        title,
+        account: selectedAcc,
+        amount: absAmount,
+        fingerprint,
+        type: guess.type,
+        category: guess.category,
+        needsReview: guess.needsReview
+      });
+    }
+
+    if (pendingCsvRows.length === 0) {
+      csvPreviewContainer.style.display = 'none';
+      csvStatus.textContent = duplicateCount > 0
+        ? `Všechny nalezené transakce (${duplicateCount}) už v aplikaci existují – žádné duplicity nebyly přidány.`
+        : 'Nepodařilo se načíst žádné platné transakce. Zkontroluj prosím formát CSV.';
+      return;
+    }
+
+    csvStatus.textContent = `Načteno ${pendingCsvRows.length} nových položek (přeskočeno duplicit: ${duplicateCount}).`;
+    renderCsvPreview();
+    csvPreviewContainer.style.display = 'block';
+  };
+
+  reader.readAsText(file, 'utf-8');
+});
+
+function renderCsvPreview() {
+  csvPreviewList.innerHTML = '';
+  pendingCsvRows.forEach((row, index) => {
+    const tr = document.createElement('tr');
+    if (row.needsReview) tr.classList.add('row-warning');
+
+    const statusHtml = row.needsReview
+      ? '<span class="badge-check">⚠️ K kontrole</span>'
+      : '<span class="badge-ok">✓ OK</span>';
+
+    const typeOptions = ['expense', 'income', 'investment'].map(t => {
+      const label = t === 'expense' ? 'Výdaj' : (t === 'income' ? 'Příjem' : 'Investice');
+      return `<option value="${t}" ${row.type === t ? 'selected' : ''}>${label}</option>`;
+    }).join('');
+
+    const catOptions = CATEGORIES[row.type].map(c =>
+      `<option value="${c}" ${row.category === c ? 'selected' : ''}>${c}</option>`
+    ).join('');
+
+    tr.innerHTML = `
+      <td>${statusHtml}</td>
+      <td>${row.date}</td>
+      <td>${row.title}</td>
+      <td><strong>${formatCZK(row.amount)}</strong></td>
+      <td><select onchange="updatePendingRowType(${index}, this.value)">${typeOptions}</select></td>
+      <td><select onchange="updatePendingRowCat(${index}, this.value)">${catOptions}</select></td>
+    `;
+    csvPreviewList.appendChild(tr);
+  });
+}
+
+function updatePendingRowType(index, newType) {
+  pendingCsvRows[index].type = newType;
+  pendingCsvRows[index].category = CATEGORIES[newType][0];
+  pendingCsvRows[index].needsReview = false;
+  renderCsvPreview();
+}
+
+function updatePendingRowCat(index, newCat) {
+  pendingCsvRows[index].category = newCat;
+  pendingCsvRows[index].needsReview = false;
+}
+
+cancelCsvBtn.addEventListener('click', () => {
+  pendingCsvRows = [];
+  csvPreviewContainer.style.display = 'none';
+  csvStatus.textContent = 'Import byl zrušen.';
+  csvFileInput.value = '';
+});
+
+confirmCsvBtn.addEventListener('click', () => {
+  let added = 0;
+  pendingCsvRows.forEach(row => {
+    if (!transactions.some(t => t.fingerprint === row.fingerprint)) {
+      transactions.unshift({
+        id: Date.now().toString() + Math.random().toString(36).slice(2, 7),
+        fingerprint: row.fingerprint,
+        type: row.type,
+        account: row.account,
+        category: row.category,
+        title: row.title,
+        amount: row.amount,
+        date: row.date
+      });
+      added++;
+    }
+  });
+
+  saveTransactions();
+  renderAll();
+  pendingCsvRows = [];
+  csvPreviewContainer.style.display = 'none';
+  csvFileInput.value = '';
+  csvStatus.textContent = `Úspěšně importováno ${added} transakcí.`;
+});
+
+// ==========================================
+// PORTFOLIO: SROVNÁNÍ INVESTIC VS. SPOŘENÍ
+// ==========================================
+
+portfolioForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const entry = {
+    id: Date.now().toString(),
+    date: pfDate.value,
+    account: pfAccount.value,
+    value: Number(pfValue.value)
+  };
+  portfolioSnapshots.push(entry);
+  portfolioSnapshots.sort((a, b) => a.date.localeCompare(b.date));
+  savePortfolio();
+  pfValue.value = '';
+  renderPortfolio();
+});
+
+function deletePortfolioEntry(id) {
+  portfolioSnapshots = portfolioSnapshots.filter(s => s.id !== id);
+  savePortfolio();
+  renderPortfolio();
+}
+
+function renderPortfolio() {
+  portfolioList.innerHTML = '';
+  if (portfolioSnapshots.length === 0) {
+    portfolioTableWrapper.style.display = 'none';
+  } else {
+    portfolioTableWrapper.style.display = 'block';
+    [...portfolioSnapshots].reverse().forEach(s => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${s.date}</td>
+        <td>${s.account}</td>
+        <td><strong>${formatCZK(s.value)}</strong></td>
+        <td><button class="delete-btn" onclick="deletePortfolioEntry('${s.id}')" title="Smazat">✕</button></td>
+      `;
+      portfolioList.appendChild(tr);
+    });
+  }
+  renderPortfolioChart();
+}
+
+function renderPortfolioChart() {
+  const isLight = document.body.classList.contains('light-mode');
+  const labelColor = isLight ? '#0f241e' : '#f1f5f9';
+  const gridColor = isLight ? 'rgba(15, 36, 30, 0.08)' : 'rgba(241, 245, 249, 0.08)';
+
+  const dates = [...new Set(portfolioSnapshots.map(s => s.date))].sort();
+  const accounts = ['Trading212', 'Portu (Děti)', 'Spořicí účet'];
+  const colors = ['#00c48c', '#3b82f6', '#f59e0b'];
+
+  const datasets = accounts.map((acc, i) => {
+    const data = dates.map(d => {
+      const match = portfolioSnapshots.filter(s => s.date === d && s.account === acc);
+      return match.length > 0 ? match[match.length - 1].value : null;
+    });
+    return {
+      label: acc,
+      data,
+      borderColor: colors[i],
+      backgroundColor: colors[i],
+      tension: 0.25,
+      spanGaps: true
+    };
+  });
+
+  if (portfolioChart) portfolioChart.destroy();
+  const ctx = document.getElementById('portfolioChart').getContext('2d');
+  portfolioChart = new Chart(ctx, {
+    type: 'line',
+    data: { labels: dates, datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: {
+          position: 'bottom',
+          labels: { color: labelColor }
+        },
+        tooltip: {
+          callbacks: {
+            label: function(context) {
+              const value = context.parsed.y;
+              if (value === null) return '';
+
+              let label = `${context.dataset.label}: ${formatCZK(value)}`;
+
+              let prevValue = null;
+              for (let i = context.dataIndex - 1; i >= 0; i--) {
+                const candidate = context.dataset.data[i];
+                if (candidate !== null && candidate !== undefined) {
+                  prevValue = candidate;
+                  break;
+                }
+              }
+
+              if (prevValue !== null && prevValue > 0) {
+                const diffPercent = ((value - prevValue) / prevValue) * 100;
+                const sign = diffPercent > 0 ? '+' : '';
+                label += ` (${sign}${diffPercent.toFixed(2).replace('.', ',')} % oproti minule)`;
+              }
+
+              return label;
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          ticks: { color: labelColor },
+          grid: { color: gridColor }
+        },
+        y: {
+          ticks: { color: labelColor },
+          grid: { color: gridColor }
+        }
+      }
+    }
+  });
+}
+
+// ==========================================
+// HLAVNÍ PŘEKRESLENÍ APLIKACE
+// ==========================================
+
+function renderAll() {
+  let income = 0;
+  let expense = 0;
+  let investment = 0;
+
+  transactions.forEach(t => {
+    if (t.type === 'income') income += t.amount;
+    if (t.type === 'expense') expense += t.amount;
+    if (t.type === 'investment') investment += t.amount;
+  });
+
+  const netWorth = income - expense;
+
+  document.getElementById('netWorthValue').textContent = formatCZK(netWorth);
+  document.getElementById('totalIncomeValue').textContent = formatCZK(income);
+  document.getElementById('totalExpenseValue').textContent = formatCZK(expense);
+  document.getElementById('totalSavingsValue').textContent = formatCZK(investment);
+
+  txList.innerHTML = '';
+  transactions.forEach(t => {
+    const row = document.createElement('tr');
+    const sign = t.type === 'expense' ? '-' : (t.type === 'income' ? '+' : '');
+    const colorClass = t.type === 'expense' ? 'text-red' : (t.type === 'income' ? 'text-green' : 'text-accent');
+
+    row.innerHTML = `
+      <td>${t.date}</td>
+      <td>${t.title}</td>
+      <td>${t.account}</td>
+      <td>${t.category}</td>
+      <td class="${colorClass}"><strong>${sign}${formatCZK(t.amount)}</strong></td>
+      <td><button class="delete-btn" onclick="deleteTransaction('${t.id}')" title="Smazat">✕</button></td>
+    `;
+    txList.appendChild(row);
+  });
+
+  renderCharts(income, expense, investment);
+}
+
+function renderCharts(income = 0, expense = 0, investment = 0) {
+  const isLight = document.body.classList.contains('light-mode');
+  const labelColor = isLight ? '#0f241e' : '#f1f5f9';
+
+  const expenseByCat = {};
+  transactions.forEach(t => {
+    if (t.type === 'expense') {
+      expenseByCat[t.category] = (expenseByCat[t.category] || 0) + t.amount;
+    }
+  });
+
+  if (expenseChart) expenseChart.destroy();
+  const ctxExpense = document.getElementById('expenseChart').getContext('2d');
+  expenseChart = new Chart(ctxExpense, {
+    type: 'doughnut',
+    data: {
+      labels: Object.keys(expenseByCat),
+      datasets: [{
+        data: Object.values(expenseByCat),
+        backgroundColor: [
+          '#00c48c', '#3b82f6', '#f59e0b', '#ff5c6c',
+          '#8b5cf6', '#06b6d4', '#ec4899', '#84cc16'
+        ],
+        borderWidth: 0
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: {
+          position: 'bottom',
+          labels: { color: labelColor }
+        }
+      }
+    }
+  });
+
+  let totalIn = income, totalOut = expense, totalInv = investment;
+  if (totalIn === 0 && totalOut === 0 && totalInv === 0 && transactions.length > 0) {
+    transactions.forEach(t => {
+      if (t.type === 'income') totalIn += t.amount;
+      if (t.type === 'expense') totalOut += t.amount;
+      if (t.type === 'investment') totalInv += t.amount;
+    });
+  }
+
+  if (overviewChart) overviewChart.destroy();
+  const ctxOverview = document.getElementById('overviewChart').getContext('2d');
+  overviewChart = new Chart(ctxOverview, {
+    type: 'bar',
+    data: {
+      labels: ['Příjmy', 'Výdaje', 'Investice'],
+      datasets: [{
+        label: 'Kč',
+        data: [totalIn, totalOut, totalInv],
+        backgroundColor: ['#00d296', '#ff5c6c', '#3b82f6'],
+        borderRadius: 8
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: labelColor } },
+        y: { ticks: { color: labelColor } }
+      }
+    }
+  });
+}
+
+// Reakce na změny ve formuláři
+txType.addEventListener('change', updateCategoryOptions);
+txCategory.addEventListener('change', updateSubcategoryOptions);
+
+// Spuštění při otevření stránky
+updateCategoryOptions();
+renderAll();
+renderPortfolio();

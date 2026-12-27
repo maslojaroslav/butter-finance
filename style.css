@@ -1,0 +1,244 @@
+/* Tmavě modrý režim se smaragdově zelenou (styl Portu) */
+:root {
+  --bg: #0b1628;
+  --card-bg: #13223b;
+  --text: #f1f5f9;
+  --text-muted: #8fa3bf;
+  --border: #1e3354;
+  --accent: #00c48c;
+  --accent-hover: #00a876;
+  --green: #00d296;
+  --red: #ff5c6c;
+  --warning-bg: rgba(245, 158, 11, 0.14);
+  --primary-text: #062118;
+}
+
+/* Světlý bílo-zelený režim */
+body.light-mode {
+  --bg: #f4f7f6;
+  --card-bg: #ffffff;
+  --text: #0f241e;
+  --text-muted: #5c756d;
+  --border: #d8e5e0;
+  --accent: #009e73;
+  --accent-hover: #00825e;
+  --green: #009e73;
+  --red: #d93848;
+  --warning-bg: rgba(245, 158, 11, 0.16);
+  --primary-text: #ffffff;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--text);
+  padding-bottom: 40px;
+  transition: background-color 0.25s, color 0.25s;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 24px;
+  background-color: var(--card-bg);
+  border-bottom: 1px solid var(--border);
+}
+
+.logo {
+  font-size: 1.4rem;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+}
+
+.logo span {
+  color: var(--accent);
+}
+
+.container {
+  max-width: 1100px;
+  margin: 24px auto;
+  padding: 0 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.card {
+  background-color: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 20px;
+}
+
+.card-highlight {
+  border-color: var(--accent);
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}
+
+.card-label {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  margin-bottom: 8px;
+}
+
+.card-value {
+  font-size: 1.7rem;
+  font-weight: 700;
+}
+
+.text-green { color: var(--green); }
+.text-red { color: var(--red); }
+.text-accent { color: var(--accent); }
+.muted-text { color: var(--text-muted); font-size: 0.9rem; margin-top: 8px; }
+
+.form-section h3, .chart-card h3, .table-section h3 {
+  margin-bottom: 14px;
+  font-size: 1.1rem;
+}
+
+.tx-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.tx-form input, .tx-form select,
+.csv-controls select, .csv-controls input[type="file"],
+table select {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background-color: var(--bg);
+  color: var(--text);
+  font-size: 0.92rem;
+}
+
+.csv-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.row-warning {
+  background-color: var(--warning-bg);
+}
+
+.badge-ok {
+  color: var(--green);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.badge-check {
+  color: #f59e0b;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.btn-primary {
+  background-color: var(--accent);
+  color: var(--primary-text);
+  border: none;
+  border-radius: 8px;
+  padding: 10px 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-primary:hover {
+  background-color: var(--accent-hover);
+}
+
+.btn-secondary {
+  background-color: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+.btn-danger-small {
+  background-color: transparent;
+  color: var(--red);
+  border: 1px solid var(--red);
+  border-radius: 6px;
+  padding: 4px 10px;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.warning-text {
+  color: #f59e0b;
+  font-size: 0.9rem;
+  margin-top: 10px;
+}
+
+.charts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+}
+
+.chart-wrapper {
+  position: relative;
+  height: 260px;
+  width: 100%;
+}
+
+.table-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 550px;
+}
+
+th, td {
+  text-align: left;
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.92rem;
+}
+
+th {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.delete-btn {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 1rem;
+}
+
+.delete-btn:hover {
+  color: var(--red);
+}

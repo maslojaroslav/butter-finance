@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ButterFinance – Osobní finance</title>
+  <link rel="stylesheet" href="style.css">
+  <!-- Knihovna Chart.js pro grafy -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+<!-- Jednoduchá lišta pro přihlášení přes Google -->
+<div id="auth-bar" style="padding: 10px 16px; display: flex; justify-content: flex-end; align-items: center; gap: 12px;">
+  <span id="user-info">Nepřihlášeno</span>
+  <button id="login-btn" type="button">Přihlásit se přes Google</button>
+  <button id="logout-btn" type="button" style="display: none;">Odhlásit se</button>
+</div>
+  <header class="header">
+    <div class="logo">🧈 <span>Butter</span>Finance</div>
+    <button id="toggleThemeBtn" class="btn-secondary">☀️ Světlý režim</button>
+  </header>
+
+  <main class="container">
+
+    <!-- Přehledové karty -->
+    <section class="summary-grid">
+      <div class="card card-highlight">
+        <p class="card-label">Celkový majetek (Net Worth)</p>
+        <h2 class="card-value" id="netWorthValue">0 Kč</h2>
+      </div>
+      <div class="card">
+        <p class="card-label">Příjmy</p>
+        <h2 class="card-value text-green" id="totalIncomeValue">0 Kč</h2>
+      </div>
+      <div class="card">
+        <p class="card-label">Výdaje</p>
+        <h2 class="card-value text-red" id="totalExpenseValue">0 Kč</h2>
+      </div>
+      <div class="card">
+        <p class="card-label">Investice &amp; Spoření</p>
+        <h2 class="card-value text-accent" id="totalSavingsValue">0 Kč</h2>
+      </div>
+    </section>
+
+    <!-- Formulář pro přidání transakce -->
+    <section class="card form-section">
+      <h3>➕ Přidat transakci</h3>
+      <form id="transactionForm" class="tx-form">
+        <select id="txType" required>
+          <option value="expense">Výdaj</option>
+          <option value="income">Příjem</option>
+          <option value="investment">Investice / Spoření</option>
+        </select>
+
+        <select id="txAccount" required>
+          <option value="AirBank (Osobní)">AirBank (Osobní)</option>
+          <option value="KB (Společný)">KB (Společný)</option>
+          <option value="Trading212">Trading212</option>
+          <option value="Portu (Děti)">Portu (Děti)</option>
+        </select>
+
+        <select id="txCategory" required></select>
+        <select id="txSubcategory" style="display: none;"></select>
+
+        <input type="text" id="txTitle" placeholder="Popis (např. Albert, Výplata)" required>
+        <input type="number" id="txAmount" placeholder="Částka v Kč" min="1" step="0.01" required>
+        <input type="date" id="txDate" required>
+
+        <button type="submit" class="btn-primary">Přidat</button>
+      </form>
+      <p id="duplicateWarning" class="warning-text" style="display:none;">
+        ⚠️ Tato transakce už v seznamu existuje (stejné datum, částka, účet a popis) – nepřidal jsem ji dvakrát.
+      </p>
+    </section>
+
+    <!-- NOVÉ: Import CSV souborů -->
+    <section class="card form-section">
+      <h3>📥 Import CSV (AirBank, KB, Trading212, Portu)</h3>
+      <div class="csv-controls">
+        <select id="csvAccount">
+          <option value="AirBank (Osobní)">AirBank (Osobní)</option>
+          <option value="KB (Společný)">KB (Společný)</option>
+          <option value="Trading212">Trading212</option>
+          <option value="Portu (Děti)">Portu (Děti)</option>
+        </select>
+        <input type="file" id="csvFileInput" accept=".csv,.txt">
+        <button type="button" id="parseCsvBtn" class="btn-secondary">Načíst náhled</button>
+      </div>
+      <p id="csvStatus" class="muted-text"></p>
+
+      <!-- Tabulka náhledu před uložením -->
+      <div id="csvPreviewContainer" style="display:none; margin-top: 16px;">
+        <div class="table-header">
+          <span class="muted-text">Zkontroluj prosím žlutě označené položky před uložením:</span>
+          <div style="display:flex; gap:8px;">
+            <button type="button" id="cancelCsvBtn" class="btn-secondary">Zrušit</button>
+            <button type="button" id="confirmCsvBtn" class="btn-primary">Potvrdit import</button>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Stav</th>
+                <th>Datum</th>
+                <th>Popis</th>
+                <th>Částka</th>
+                <th>Typ</th>
+                <th>Kategorie</th>
+              </tr>
+            </thead>
+            <tbody id="csvPreviewList"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Grafy -->
+    <section class="charts-grid">
+      <div class="card chart-card">
+        <h3>Výdaje podle kategorií</h3>
+        <div class="chart-wrapper">
+          <canvas id="expenseChart"></canvas>
+        </div>
+      </div>
+      <div class="card chart-card">
+        <h3>Příjmy vs. Výdaje vs. Investice</h3>
+        <div class="chart-wrapper">
+          <canvas id="overviewChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- NOVÉ: Srovnání výnosů investic vs. spořicího účtu -->
+    <section class="card form-section">
+      <h3>📈 Srovnání výnosů: Investice vs. Spořicí účet</h3>
+      <p class="muted-text" style="margin-bottom: 12px;">
+        Jednou za čas (např. na konci měsíce) zadej aktuální hodnotu účtu v Kč pro sledování reálného vývoje.
+      </p>
+      <form id="portfolioForm" class="tx-form" style="margin-bottom: 20px;">
+        <input type="date" id="pfDate" required>
+        <select id="pfAccount" required>
+          <option value="Trading212">Trading212</option>
+          <option value="Portu (Děti)">Portu (Děti)</option>
+          <option value="Spořicí účet">Spořicí účet</option>
+        </select>
+        <input type="number" id="pfValue" placeholder="Aktuální hodnota (Kč)" min="0" step="1" required>
+        <button type="submit" class="btn-primary">Uložit stav</button>
+      </form>
+
+      <div class="chart-wrapper" style="height: 300px; margin-bottom: 16px;">
+        <canvas id="portfolioChart"></canvas>
+      </div>
+
+      <div class="table-scroll" id="portfolioTableWrapper" style="display:none;">
+        <table>
+          <thead>
+            <tr>
+              <th>Datum</th>
+              <th>Účet</th>
+              <th>Hodnota</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="portfolioList"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Seznam transakcí -->
+    <section class="card table-section">
+      <div class="table-header">
+        <h3>Poslední transakce</h3>
+        <button id="clearAllBtn" class="btn-danger-small">Smazat vše</button>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Datum</th>
+              <th>Popis</th>
+              <th>Účet</th>
+              <th>Kategorie</th>
+              <th>Částka</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="transactionList"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+<!-- Firebase knihovny (App, Přihlášení, Databáze) -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
