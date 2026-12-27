@@ -157,6 +157,9 @@ const AUTO_CATEGORY_RULES = [
 let transactions = JSON.parse(localStorage.getItem('butterFinanceTx')) || [];
 let portfolioSnapshots = JSON.parse(localStorage.getItem('butterFinancePortfolio')) || [];
 let pendingCsvRows = [];
+let editingTxId = null;
+const txSubmitBtn = txForm.querySelector('button[type="submit"]');
+const defaultSubmitText = txSubmitBtn ? txSubmitBtn.textContent : 'Přidat transakci';
 
 // Odkazy na prvky v HTML
 const txType = document.getElementById('txType');
@@ -256,29 +259,80 @@ txForm.addEventListener('submit', (e) => {
     ? `${txCategory.value} – ${txSubcategory.value}`
     : txCategory.value;
 
-  const newTx = {
-    id: Date.now().toString() + Math.random().toString(36).slice(2, 6),
-    fingerprint: createTxFingerprint(txDate.value, txAmount.value, txAccount.value, txTitle.value),
-    type: txType.value,
-    account: txAccount.value,
-    category: finalCategory,
-    title: txTitle.value.trim(),
-    amount: Number(txAmount.value),
-    date: txDate.value
-  };
+  const fingerprint = createTxFingerprint(txDate.value, txAmount.value, txAccount.value, txTitle.value);
 
-  if (transactions.some(t => t.fingerprint === newTx.fingerprint)) {
-    duplicateWarning.style.display = 'block';
-    return;
+  if (editingTxId) {
+    const idx = transactions.findIndex(t => t.id === editingTxId);
+    if (idx !== -1) {
+      transactions[idx] = {
+        ...transactions[idx],
+        fingerprint,
+        type: txType.value,
+        account: txAccount.value,
+        category: finalCategory,
+        title: txTitle.value.trim(),
+        amount: Number(txAmount.value),
+        date: txDate.value
+      };
+    }
+    editingTxId = null;
+    if (txSubmitBtn) {
+      txSubmitBtn.textContent = defaultSubmitText;
+      txSubmitBtn.classList.remove('editing-active');
+    }
+  } else {
+    const newTx = {
+      id: Date.now().toString() + Math.random().toString(36).slice(2, 6),
+      fingerprint,
+      type: txType.value,
+      account: txAccount.value,
+      category: finalCategory,
+      title: txTitle.value.trim(),
+      amount: Number(txAmount.value),
+      date: txDate.value
+    };
+
+    if (transactions.some(t => t.fingerprint === newTx.fingerprint)) {
+      duplicateWarning.style.display = 'block';
+      return;
+    }
+
+    transactions.unshift(newTx);
   }
 
-  transactions.unshift(newTx);
   saveTransactions();
   renderAll();
   txTitle.value = '';
   txAmount.value = '';
 });
+function editTransaction(id) {
+  const tx = transactions.find(t => t.id === id);
+  if (!tx) return;
 
+  editingTxId = id;
+  txType.value = tx.type;
+  updateCategoryOptions();
+
+  // Rozdělí kategorii a podkategorii (např. "Děti – Školka")
+  const [mainCat, subCat] = tx.category.split(' – ');
+  txCategory.value = mainCat;
+  updateSubcategoryOptions();
+  if (subCat && txSubcategory.style.display !== 'none') {
+    txSubcategory.value = subCat;
+  }
+
+  txAccount.value = tx.account;
+  txTitle.value = tx.title;
+  txAmount.value = tx.amount;
+  txDate.value = tx.date;
+
+  if (txSubmitBtn) {
+    txSubmitBtn.textContent = 'Uložit úpravu';
+    txSubmitBtn.classList.add('editing-active');
+  }
+
+  txForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
 function deleteTransaction(id) {
   transactions = transactions.filter(t => t.id !== id);
   saveTransactions();
@@ -685,7 +739,10 @@ function renderAll() {
       <td>${t.account}</td>
       <td>${t.category}</td>
       <td class="${colorClass}"><strong>${sign}${formatCZK(t.amount)}</strong></td>
-      <td><button class="delete-btn" onclick="deleteTransaction('${t.id}')" title="Smazat">✕</button></td>
+      <td class="action-buttons">
+  <button class="edit-btn" onclick="editTransaction('${t.id}')" title="Upravit">✎</button>
+  <button class="delete-btn" onclick="deleteTransaction('${t.id}')" title="Smazat">✕</button>
+</td>
     `;
     txList.appendChild(row);
   });

@@ -299,3 +299,31 @@ body.light-mode .auth-bar {
 #logout-btn:hover {
   background-color: rgba(255, 92, 108, 0.1);
 }
+/* --- TLAČÍTKO PRO ÚPRAVU TRANSAKCE --- */
+.action-buttons {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.edit-btn {
+  background: transparent;
+  border: 1px solid rgba(59, 130, 246, 0.35);
+  color: #3b82f6;
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: background-color 0.2s ease, transform 0.15s ease;
+}
+
+.edit-btn:hover {
+  background: rgba(59, 130, 246, 0.15);
+  transform: scale(1.05);
+}
+
+button.editing-active {
+  background-color: #3b82f6 !important;
+  color: #ffffff !important;
+}
