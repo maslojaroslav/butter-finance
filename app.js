@@ -181,6 +181,7 @@ const txList = document.getElementById('transactionList');
 const duplicateWarning = document.getElementById('duplicateWarning');
 const toggleThemeBtn = document.getElementById('toggleThemeBtn');
 const clearAllBtn = document.getElementById('clearAllBtn');
+const monthFilter = document.getElementById('monthFilter');
 
 // CSV prvky
 const csvAccount = document.getElementById('csvAccount');
@@ -780,12 +781,60 @@ function renderPortfolioChart() {
 // HLAVNÍ PŘEKRESLENÍ APLIKACE
 // ==========================================
 
+// Naplní rozbalovací menu měsíci (aktuální měsíc + všechny měsíce z transakcí)
+function updateMonthFilterOptions() {
+  if (!monthFilter) return;
+
+  const previousValue = monthFilter.value;
+  const now = new Date();
+  const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+  const monthsSet = new Set([currentMonth]);
+  transactions.forEach(t => {
+    if (t.date && t.date.length >= 7) {
+      monthsSet.add(t.date.slice(0, 7));
+    }
+  });
+
+  const sortedMonths = [...monthsSet].sort().reverse();
+
+  monthFilter.innerHTML = '';
+
+  sortedMonths.forEach(ym => {
+    const [year, month] = ym.split('-');
+    const dateObj = new Date(Number(year), Number(month) - 1, 1);
+    const label = dateObj.toLocaleDateString('cs-CZ', { month: 'long', year: 'numeric' });
+    const opt = document.createElement('option');
+    opt.value = ym;
+    opt.textContent = label.charAt(0).toUpperCase() + label.slice(1);
+    monthFilter.appendChild(opt);
+  });
+
+  const allOpt = document.createElement('option');
+  allOpt.value = 'all';
+  allOpt.textContent = 'Všechny měsíce (celkem)';
+  monthFilter.appendChild(allOpt);
+
+  if (previousValue && (previousValue === 'all' || sortedMonths.includes(previousValue))) {
+    monthFilter.value = previousValue;
+  } else {
+    monthFilter.value = currentMonth;
+  }
+}
+
 function renderAll() {
+  updateMonthFilterOptions();
+  const selectedMonth = monthFilter ? monthFilter.value : 'all';
+
+  const visibleTransactions = selectedMonth === 'all'
+    ? transactions
+    : transactions.filter(t => t.date && t.date.startsWith(selectedMonth));
+
   let income = 0;
   let expense = 0;
   let investment = 0;
 
-  transactions.forEach(t => {
+  visibleTransactions.forEach(t => {
     if (t.type === 'income') income += t.amount;
     if (t.type === 'expense') expense += t.amount;
     if (t.type === 'investment') investment += t.amount;
@@ -799,7 +848,7 @@ function renderAll() {
   document.getElementById('totalSavingsValue').textContent = formatCZK(investment);
 
   txList.innerHTML = '';
-  transactions.forEach(t => {
+  visibleTransactions.forEach(t => {
     const row = document.createElement('tr');
     const sign = t.type === 'expense' ? '-' : (t.type === 'income' ? '+' : '');
     const colorClass = t.type === 'expense' ? 'text-red' : (t.type === 'income' ? 'text-green' : 'text-accent');
@@ -818,16 +867,16 @@ function renderAll() {
     txList.appendChild(row);
   });
 
-  renderCharts(income, expense, investment);
+  renderCharts(income, expense, investment, visibleTransactions);
   renderPortfolio();
 }
 
-function renderCharts(income = 0, expense = 0, investment = 0) {
+function renderCharts(income = 0, expense = 0, investment = 0, chartTransactions = transactions) {
   const isLight = document.body.classList.contains('light-mode');
   const labelColor = isLight ? '#0f241e' : '#f1f5f9';
 
   const expenseByCat = {};
-  transactions.forEach(t => {
+  chartTransactions.forEach(t => {
     if (t.type === 'expense') {
       expenseByCat[t.category] = (expenseByCat[t.category] || 0) + t.amount;
     }
@@ -897,6 +946,9 @@ function renderCharts(income = 0, expense = 0, investment = 0) {
 // Reakce na změny ve formuláři
 txType.addEventListener('change', updateCategoryOptions);
 txCategory.addEventListener('change', updateSubcategoryOptions);
+if (monthFilter) {
+  monthFilter.addEventListener('change', renderAll);
+}
 
 // Spuštění při otevření stránky
 updateCategoryOptions();
