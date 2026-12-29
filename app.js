@@ -842,7 +842,26 @@ function renderAll() {
 
   const netWorth = income - expense;
 
-  document.getElementById('netWorthValue').textContent = formatCZK(netWorth);
+// Výpočet celkového stavu účtů (ze všech transakcí dohromady)
+  let airbankBalance = 0;
+  let kbBalance = 0;
+
+  transactions.forEach(t => {
+    const delta = t.type === 'income' ? t.amount : -t.amount;
+    if (t.account === 'AirBank (Osobní)') {
+      airbankBalance += delta;
+    } else if (t.account === 'KB (Společný)') {
+      kbBalance += delta;
+    }
+  });
+
+  const totalAccountsBalance = airbankBalance + kbBalance;
+
+  document.getElementById('netWorthValue').textContent = formatCZK(totalAccountsBalance);
+  const airbankEl = document.getElementById('airbankBalanceValue');
+  const kbEl = document.getElementById('kbBalanceValue');
+  if (airbankEl) airbankEl.textContent = formatCZK(airbankBalance);
+  if (kbEl) kbEl.textContent = formatCZK(kbBalance);
   document.getElementById('totalIncomeValue').textContent = formatCZK(income);
   document.getElementById('totalExpenseValue').textContent = formatCZK(expense);
   document.getElementById('totalSavingsValue').textContent = formatCZK(investment);

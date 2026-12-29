@@ -398,3 +398,23 @@ button.editing-active {
   font-weight: 600;
   cursor: pointer;
 }
+/* --- ROZPIS STAVU ÚČTŮ (AIRBANK / KB) --- */
+.account-breakdown {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.acc-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.acc-row strong {
+  color: var(--text);
+}
