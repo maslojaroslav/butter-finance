@@ -137,6 +137,13 @@ const SUBCATEGORIES = {
   'Děti': ['Školka', 'Kroužky', 'Oblečení', 'Dárky', 'Spoření']
 };
 
+// Pomocná mapa: název účtu v portfoliu -> kategorie v transakcích
+const PORTFOLIO_CATEGORY_MAP = {
+  'Trading212': 'Trading212 (ETF / Akcie)',
+  'Portu (Děti)': 'Portu (Děti)',
+  'Spořicí účet': 'Spořicí účet'
+};
+
 // Pravidla pro automatické rozpoznání kategorií při importu CSV
 const AUTO_CATEGORY_RULES = [
   { keywords: ['lidl', 'albert', 'billa', 'kaufland', 'tesco', 'penny', 'rohlik', 'kosik'], type: 'expense', category: 'Jídlo' },
@@ -305,6 +312,7 @@ txForm.addEventListener('submit', (e) => {
   txTitle.value = '';
   txAmount.value = '';
 });
+
 function editTransaction(id) {
   const tx = transactions.find(t => t.id === id);
   if (!tx) return;
@@ -333,6 +341,7 @@ function editTransaction(id) {
 
   txForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
+
 function deleteTransaction(id) {
   transactions = transactions.filter(t => t.id !== id);
   saveTransactions();
@@ -423,8 +432,8 @@ function guessCategory(title, rawAmount, account) {
     return { type: 'investment', category: 'Portu (Děti)', needsReview: false };
   }
   if (account === 'Spořicí účet') {
-  return { type: 'investment', category: 'Spořicí účet', needsReview: false };
-}
+    return { type: 'investment', category: 'Spořicí účet', needsReview: false };
+  }
   if (rawAmount > 0) {
     return { type: 'income', category: 'Ostatní příjmy', needsReview: true };
   }
@@ -609,8 +618,56 @@ function deletePortfolioEntry(id) {
   renderPortfolio();
 }
 
+// Spočítá celkem vložené peníze pro daný účet (volitelně do určitého data)
+function getTotalInvested(accountName, upToDate = null) {
+  const targetCategory = PORTFOLIO_CATEGORY_MAP[accountName];
+  if (!targetCategory) return 0;
+
+  return transactions.reduce((sum, t) => {
+    const isMatch = (t.type === 'investment' || t.type === 'expense') && t.category === targetCategory;
+    if (!isMatch) return sum;
+    if (upToDate && t.date > upToDate) return sum;
+    return sum + t.amount;
+  }, 0);
+}
+
 function renderPortfolio() {
   portfolioList.innerHTML = '';
+  const perfContainer = document.getElementById('portfolioPerformance');
+
+  // 1. Karty s výkonností (Vloženo vs. Aktuální hodnota vs. Zisk)
+  if (perfContainer) {
+    perfContainer.innerHTML = '';
+    const accounts = ['Trading212', 'Portu (Děti)', 'Spořicí účet'];
+
+    accounts.forEach(acc => {
+      const invested = getTotalInvested(acc);
+      const snapshots = portfolioSnapshots
+        .filter(s => s.account === acc)
+        .sort((a, b) => a.date.localeCompare(b.date));
+      const latestValue = snapshots.length > 0 ? snapshots[snapshots.length - 1].value : invested;
+
+      const diff = latestValue - invested;
+      const diffPercent = invested > 0 ? (diff / invested) * 100 : 0;
+      const sign = diff > 0 ? '+' : '';
+      const colorClass = diff > 0 ? 'text-green' : (diff < 0 ? 'text-red' : '');
+
+      const card = document.createElement('div');
+      card.className = 'perf-card';
+      card.innerHTML = `
+        <div class="perf-card-title">${acc}</div>
+        <div class="perf-row"><span>Vloženo:</span><strong>${formatCZK(invested)}</strong></div>
+        <div class="perf-row"><span>Aktuální stav:</span><strong>${formatCZK(latestValue)}</strong></div>
+        <div class="perf-result ${colorClass}">
+          <span>Zisk / Ztráta:</span>
+          <span>${sign}${formatCZK(diff)} (${sign}${diffPercent.toFixed(2).replace('.', ',')} %)</span>
+        </div>
+      `;
+      perfContainer.appendChild(card);
+    });
+  }
+
+  // 2. Tabulka historie stavů
   if (portfolioSnapshots.length === 0) {
     portfolioTableWrapper.style.display = 'none';
   } else {
@@ -626,6 +683,7 @@ function renderPortfolio() {
       portfolioList.appendChild(tr);
     });
   }
+
   renderPortfolioChart();
 }
 
@@ -634,23 +692,51 @@ function renderPortfolioChart() {
   const labelColor = isLight ? '#0f241e' : '#f1f5f9';
   const gridColor = isLight ? 'rgba(15, 36, 30, 0.08)' : 'rgba(241, 245, 249, 0.08)';
 
-  const dates = [...new Set(portfolioSnapshots.map(s => s.date))].sort();
+  // Sesbíráme všechna data z portfolia i z investičních transakcí
+  const txDates = transactions
+    .filter(t => Object.values(PORTFOLIO_CATEGORY_MAP).includes(t.category))
+    .map(t => t.date);
+  const snapshotDates = portfolioSnapshots.map(s => s.date);
+  const dates = [...new Set([...snapshotDates, ...txDates])].sort();
+
   const accounts = ['Trading212', 'Portu (Děti)', 'Spořicí účet'];
   const colors = ['#00c48c', '#3b82f6', '#f59e0b'];
 
-  const datasets = accounts.map((acc, i) => {
-    const data = dates.map(d => {
+  const datasets = [];
+
+  accounts.forEach((acc, i) => {
+    // Plná čára: reálná hodnota (ze snapshotů)
+    const valueData = dates.map(d => {
       const match = portfolioSnapshots.filter(s => s.date === d && s.account === acc);
       return match.length > 0 ? match[match.length - 1].value : null;
     });
-    return {
-      label: acc,
-      data,
+
+    // Přerušovaná čára: kumulativní vklady z transakcí
+    const investedData = dates.map(d => {
+      const val = getTotalInvested(acc, d);
+      return val > 0 ? val : null;
+    });
+
+    datasets.push({
+      label: `${acc} (hodnota)`,
+      data: valueData,
       borderColor: colors[i],
       backgroundColor: colors[i],
       tension: 0.25,
       spanGaps: true
-    };
+    });
+
+    datasets.push({
+      label: `${acc} (vloženo)`,
+      data: investedData,
+      borderColor: colors[i],
+      backgroundColor: colors[i],
+      borderDash: [5, 5],
+      borderWidth: 1.5,
+      pointRadius: 2,
+      tension: 0.1,
+      spanGaps: true
+    });
   });
 
   if (portfolioChart) portfolioChart.destroy();
@@ -671,25 +757,7 @@ function renderPortfolioChart() {
             label: function(context) {
               const value = context.parsed.y;
               if (value === null) return '';
-
-              let label = `${context.dataset.label}: ${formatCZK(value)}`;
-
-              let prevValue = null;
-              for (let i = context.dataIndex - 1; i >= 0; i--) {
-                const candidate = context.dataset.data[i];
-                if (candidate !== null && candidate !== undefined) {
-                  prevValue = candidate;
-                  break;
-                }
-              }
-
-              if (prevValue !== null && prevValue > 0) {
-                const diffPercent = ((value - prevValue) / prevValue) * 100;
-                const sign = diffPercent > 0 ? '+' : '';
-                label += ` (${sign}${diffPercent.toFixed(2).replace('.', ',')} % oproti minule)`;
-              }
-
-              return label;
+              return `${context.dataset.label}: ${formatCZK(value)}`;
             }
           }
         }
@@ -743,14 +811,15 @@ function renderAll() {
       <td>${t.category}</td>
       <td class="${colorClass}"><strong>${sign}${formatCZK(t.amount)}</strong></td>
       <td class="action-buttons">
-  <button class="edit-btn" onclick="editTransaction('${t.id}')" title="Upravit">✎</button>
-  <button class="delete-btn" onclick="deleteTransaction('${t.id}')" title="Smazat">✕</button>
-</td>
+        <button class="edit-btn" onclick="editTransaction('${t.id}')" title="Upravit">✎</button>
+        <button class="delete-btn" onclick="deleteTransaction('${t.id}')" title="Smazat">✕</button>
+      </td>
     `;
     txList.appendChild(row);
   });
 
   renderCharts(income, expense, investment);
+  renderPortfolio();
 }
 
 function renderCharts(income = 0, expense = 0, investment = 0) {

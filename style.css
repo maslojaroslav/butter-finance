@@ -242,6 +242,7 @@ th {
 .delete-btn:hover {
   color: var(--red);
 }
+
 /* --- MODERNÍ LIŠTA PRO PŘIHLÁŠENÍ --- */
 .auth-bar {
   display: flex;
@@ -299,6 +300,7 @@ body.light-mode .auth-bar {
 #logout-btn:hover {
   background-color: rgba(255, 92, 108, 0.1);
 }
+
 /* --- TLAČÍTKO PRO ÚPRAVU TRANSAKCE --- */
 .action-buttons {
   display: flex;
@@ -326,4 +328,49 @@ body.light-mode .auth-bar {
 button.editing-active {
   background-color: #3b82f6 !important;
   color: #ffffff !important;
+}
+
+/* --- KARTY VÝKONNOSTI PORTFOLIA --- */
+.portfolio-perf-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.perf-card {
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.perf-card-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.perf-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.88rem;
+  color: var(--text-muted);
+}
+
+.perf-row strong {
+  color: var(--text);
+}
+
+.perf-result {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  font-weight: 700;
+  font-size: 0.95rem;
 }

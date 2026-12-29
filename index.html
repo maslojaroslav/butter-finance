@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ButterFinance – Osobní finance</title>
   <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#0b1628">
+  <meta name="theme-color" content="#0b1628">
   <link rel="stylesheet" href="style.css">
   <!-- Knihovna Chart.js pro grafy -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -75,7 +75,7 @@
       </p>
     </section>
 
-    <!-- NOVÉ: Import CSV souborů -->
+    <!-- Import CSV souborů -->
     <section class="card form-section">
       <h3>📥 Import CSV (AirBank, KB, Trading212, Portu)</h3>
       <div class="csv-controls">
@@ -133,12 +133,16 @@
       </div>
     </section>
 
-    <!-- NOVÉ: Srovnání výnosů investic vs. spořicího účtu -->
+    <!-- Srovnání výnosů investic vs. spořicího účtu -->
     <section class="card form-section">
       <h3>📈 Srovnání výnosů: Investice vs. Spořicí účet</h3>
       <p class="muted-text" style="margin-bottom: 12px;">
-        Jednou za čas (např. na konci měsíce) zadej aktuální hodnotu účtu v Kč pro sledování reálného vývoje.
+        Jednou za čas zadej aktuální hodnotu účtu v Kč (později to bude plnit API). Zisk se počítá automaticky oproti tvým vkladům.
       </p>
+
+      <!-- Karty s výkonností (Vloženo vs. Aktuální stav vs. Zisk/Ztráta) -->
+      <div id="portfolioPerformance" class="portfolio-perf-grid"></div>
+
       <form id="portfolioForm" class="tx-form" style="margin-bottom: 20px;">
         <input type="date" id="pfDate" required>
         <select id="pfAccount" required>
