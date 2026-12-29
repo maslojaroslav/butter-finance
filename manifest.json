@@ -3,8 +3,8 @@
   "short_name": "ButterFinance",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#0b192c",
-  "theme_color": "#0b192c",
+  "background_color": "#0b1628",
+  "theme_color": "#0b1628",
   "icons": [
     {
       "src": "icon.png",

@@ -422,6 +422,9 @@ function guessCategory(title, rawAmount, account) {
   if (account === 'Portu (Děti)') {
     return { type: 'investment', category: 'Portu (Děti)', needsReview: false };
   }
+  if (account === 'Spořicí účet') {
+  return { type: 'investment', category: 'Spořicí účet', needsReview: false };
+}
   if (rawAmount > 0) {
     return { type: 'income', category: 'Ostatní příjmy', needsReview: true };
   }
