@@ -98,7 +98,6 @@ if (loginBtn && logoutBtn && userInfo) {
       alert("Chyba po přesměrování: " + error.message);
     }
   });
-  });
 
   logoutBtn.addEventListener("click", () => {
     auth.signOut();
