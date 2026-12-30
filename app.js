@@ -79,9 +79,25 @@ const userInfo = document.getElementById("user-info");
 
 if (loginBtn && logoutBtn && userInfo) {
   loginBtn.addEventListener("click", () => {
-    auth.signInWithPopup(googleProvider).catch((error) => {
-      alert("Chyba při přihlášení: " + error.message);
-    });
+    const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
+                     window.matchMedia('(display-mode: standalone)').matches;
+
+    if (isMobile) {
+      auth.signInWithRedirect(googleProvider).catch((error) => {
+        alert("Chyba při přihlášení: " + error.message);
+      });
+    } else {
+      auth.signInWithPopup(googleProvider).catch((error) => {
+        alert("Chyba při přihlášení: " + error.message);
+      });
+    }
+  });
+
+  auth.getRedirectResult().catch((error) => {
+    if (error && error.message) {
+      alert("Chyba po přesměrování: " + error.message);
+    }
+  });
   });
 
   logoutBtn.addEventListener("click", () => {
@@ -865,6 +881,33 @@ function renderAll() {
   const kbEl = document.getElementById('kbBalanceValue');
   if (airbankEl) airbankEl.textContent = formatCZK(airbankBalance);
   if (kbEl) kbEl.textContent = formatCZK(kbBalance);
+  document.getElementById('totalIncomeValue').textContent = formatCZK(income);
+  document.getElementById('totalExpenseValue').textContent = formatCZK(expense);
+  document.getElementById('totalSavingsValue').textContent = formatCZK(investment);
+
+  txList.innerHTML = '';
+  visibleTransactions.forEach(t => {
+    const row = document.createElement('tr');
+    const sign = t.type === 'expense' ? '-' : (t.type === 'income' ? '+' : '');
+    const colorClass = t.type === 'expense' ? 'text-red' : (t.type === 'income' ? 'text-green' : 'text-accent');
+
+    row.innerHTML = `
+      <td>${t.date}</td>
+      <td>${t.title}</td>
+      <td>${t.account}</td>
+      <td>${t.category}</td>
+      <td class="${colorClass}"><strong>${sign}${formatCZK(t.amount)}</strong></td>
+      <td class="action-buttons">
+        <button class="edit-btn" onclick="editTransaction('${t.id}')" title="Upravit">✎</button>
+        <button class="delete-btn" onclick="deleteTransaction('${t.id}')" title="Smazat">✕</button>
+      </td>
+    `;
+    txList.appendChild(row);
+  });
+
+  renderCharts(income, expense, investment, visibleTransactions);
+  renderPortfolio();
+}
 
 function renderCharts(income = 0, expense = 0, investment = 0, chartTransactions = transactions) {
   const isLight = document.body.classList.contains('light-mode');
