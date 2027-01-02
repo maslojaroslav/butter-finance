@@ -489,58 +489,100 @@ async function extractLinesFromPdf(file) {
   return allLines;
 }
 
-// Zpracuje řádky z PDF a najde v nich datum, částku a popis
+// Zpracuje řádky z PDF výpisu (víceřádkový formát KB / AirBank s mezerou za mínusem)
 function parsePdfLinesToRows(lines, selectedAcc) {
   const rows = [];
   let duplicateCount = 0;
 
-  // Hledá datum ve tvaru 15.1.2027 nebo 2027-01-15
-  const dateRegex = /(\d{1,2}\.\s*\d{1,2}\.\s*\d{4}|\d{4}-\d{2}-\d{2})/;
-  // Hledá částku na konci nebo v řádku (např. -1 250,00 Kč nebo +35 000,00)
-  const amountRegex = /([+-]?\s*\d{1,3}(?:[\s\u00a0]\d{3})*[.,]\d{2})\s*(?:Kč|CZK|EUR|USD)?/g;
+  // Datum ve tvaru "28. 12. 2026" (včetně mezer za tečkami) nebo "2026-12-28"
+  const dateRegex = /^(\d{1,2}\.\s*\d{1,2}\.\s*\d{4}|\d{4}-\d{2}-\d{2})/;
+  // Částka na konci řádku, např. "10 000,00 Kč" nebo "- 1 500,00 Kč" (povoluje mezeru za mínusem)
+  const amountRegex = /([+-]\s*)?(\d{1,3}(?:[\s\u00a0]\d{3})*[.,]\d{2})\s*(?:Kč|CZK|EUR|USD)\s*$/;
 
-  lines.forEach(line => {
-    const dateMatch = line.match(dateRegex);
-    if (!dateMatch) return;
+  let currentTx = null;
 
-    const amountMatches = [...line.matchAll(amountRegex)];
-    if (amountMatches.length === 0) return;
-
-    // Většinou je poslední částka v řádku buď zůstatek, nebo částka transakce;
-    // vezmeme první nalezenou částku s desetinným místem
-    const rawAmountStr = amountMatches[0][1].replace(/\u00a0/g, '').replace(/\s+/g, '').replace(',', '.');
-    const rawAmount = parseFloat(rawAmountStr);
-    if (isNaN(rawAmount) || rawAmount === 0) return;
-
-    const date = normalizeDate(dateMatch[1].replace(/\s+/g, ''));
-    const absAmount = Math.abs(rawAmount);
-
-    let title = line
-      .replace(dateMatch[0], '')
-      .replace(amountMatches[0][0], '')
-      .replace(/\s+/g, ' ')
-      .trim();
+  const finalizeCurrent = () => {
+    if (!currentTx) return;
+    let title = currentTx.title.trim();
+    if (!title && currentTx.message) title = currentTx.message;
+    if (!title && currentTx.counterparty) title = currentTx.counterparty;
     if (!title) title = `Import z PDF (${selectedAcc})`;
 
-    const fingerprint = createTxFingerprint(date, absAmount, selectedAcc, title);
+    // Pokud máme i zprávu pro příjemce, připojíme ji k popisu
+    if (currentTx.message && !title.includes(currentTx.message)) {
+      title = `${title} (${currentTx.message})`;
+    }
+
+    const fingerprint = createTxFingerprint(currentTx.date, currentTx.absAmount, selectedAcc, title);
     if (transactions.some(t => t.fingerprint === fingerprint)) {
       duplicateCount++;
+    } else {
+      const guess = guessCategory(title, currentTx.rawAmount, selectedAcc);
+      rows.push({
+        date: currentTx.date,
+        title,
+        account: selectedAcc,
+        amount: currentTx.absAmount,
+        fingerprint,
+        type: guess.type,
+        category: guess.category,
+        needsReview: true
+      });
+    }
+    currentTx = null;
+  };
+
+  lines.forEach(line => {
+    // Přeskočíme hlavičku se zůstatky
+    if (line.includes('Počáteční zůstatek') || line.includes('Konečný zůstatek')) return;
+
+    const dateMatch = line.match(dateRegex);
+    const amountMatch = line.match(amountRegex);
+
+    // Nová transakce: řádek začíná datem a končí částkou v Kč/CZK/EUR/USD
+    if (dateMatch && amountMatch) {
+      finalizeCurrent();
+
+      const sign = amountMatch[1] && amountMatch[1].includes('-') ? -1 : 1;
+      const numStr = amountMatch[2].replace(/\u00a0/g, '').replace(/\s+/g, '').replace(',', '.');
+      const absAmount = parseFloat(numStr);
+      if (isNaN(absAmount) || absAmount === 0) return;
+
+      const date = normalizeDate(dateMatch[1].replace(/\s+/g, ''));
+
+      // Vytáhneme střed řádku (mezi datem a částkou)
+      let middle = line
+        .slice(dateMatch[0].length, amountMatch.index)
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      // Oddělíme případné číslo účtu (např. 1405405019/3030) nebo číslo karty
+      let counterparty = '';
+      const accMatch = middle.match(/(\d{4,10}\/\d{4})/);
+      if (accMatch) {
+        counterparty = accMatch[1];
+        middle = middle.replace(accMatch[1], '').trim();
+      }
+      middle = middle.replace(/\d{4,6}X+\d{4}\s*(?:VISA|MC|Mastercard)?/gi, '').trim();
+
+      currentTx = {
+        date,
+        rawAmount: sign * absAmount,
+        absAmount,
+        title: middle,
+        counterparty,
+        message: ''
+      };
       return;
     }
 
-    const guess = guessCategory(title, rawAmount, selectedAcc);
-    rows.push({
-      date,
-      title,
-      account: selectedAcc,
-      amount: absAmount,
-      fingerprint,
-      type: guess.type,
-      category: guess.category,
-      needsReview: true // u PDF raději vždy označit ke kontrole
-    });
+    // Doplňující řádek pod transakcí: "Zpráva pro příjemce: ..."
+    if (currentTx && line.toLowerCase().includes('zpráva pro příjemce:')) {
+      currentTx.message = line.split(/zpráva pro příjemce:/i)[1].trim();
+    }
   });
 
+  finalizeCurrent();
   return { rows, duplicateCount };
 }
 
