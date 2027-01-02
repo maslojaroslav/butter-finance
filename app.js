@@ -99,6 +99,7 @@ if (loginBtn && logoutBtn && userInfo) {
     }
   });
 
+
   logoutBtn.addEventListener("click", () => {
     auth.signOut();
   });
@@ -455,14 +456,135 @@ function guessCategory(title, rawAmount, account) {
   }
   return { type: 'expense', category: 'Ostatní výdaje', needsReview: true };
 }
+// Pomocná funkce: načte text z PDF po řádcích
+async function extractLinesFromPdf(file) {
+  const arrayBuffer = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+  const allLines = [];
 
-parseCsvBtn.addEventListener('click', () => {
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const page = await pdf.getPage(p);
+    const content = await page.getTextContent();
+
+    // Seskupíme textové kousky podle svislé souřadnice (Y), aby z toho byly řádky
+    const rowsMap = {};
+    content.items.forEach(item => {
+      const y = Math.round(item.transform[5] / 3) * 3;
+      if (!rowsMap[y]) rowsMap[y] = [];
+      rowsMap[y].push({ x: item.transform[4], text: item.str });
+    });
+
+    const sortedYs = Object.keys(rowsMap).map(Number).sort((a, b) => b - a);
+    sortedYs.forEach(y => {
+      const lineText = rowsMap[y]
+        .sort((a, b) => a.x - b.x)
+        .map(i => i.text)
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (lineText) allLines.push(lineText);
+    });
+  }
+
+  return allLines;
+}
+
+// Zpracuje řádky z PDF a najde v nich datum, částku a popis
+function parsePdfLinesToRows(lines, selectedAcc) {
+  const rows = [];
+  let duplicateCount = 0;
+
+  // Hledá datum ve tvaru 15.1.2027 nebo 2027-01-15
+  const dateRegex = /(\d{1,2}\.\s*\d{1,2}\.\s*\d{4}|\d{4}-\d{2}-\d{2})/;
+  // Hledá částku na konci nebo v řádku (např. -1 250,00 Kč nebo +35 000,00)
+  const amountRegex = /([+-]?\s*\d{1,3}(?:[\s\u00a0]\d{3})*[.,]\d{2})\s*(?:Kč|CZK|EUR|USD)?/g;
+
+  lines.forEach(line => {
+    const dateMatch = line.match(dateRegex);
+    if (!dateMatch) return;
+
+    const amountMatches = [...line.matchAll(amountRegex)];
+    if (amountMatches.length === 0) return;
+
+    // Většinou je poslední částka v řádku buď zůstatek, nebo částka transakce;
+    // vezmeme první nalezenou částku s desetinným místem
+    const rawAmountStr = amountMatches[0][1].replace(/\u00a0/g, '').replace(/\s+/g, '').replace(',', '.');
+    const rawAmount = parseFloat(rawAmountStr);
+    if (isNaN(rawAmount) || rawAmount === 0) return;
+
+    const date = normalizeDate(dateMatch[1].replace(/\s+/g, ''));
+    const absAmount = Math.abs(rawAmount);
+
+    let title = line
+      .replace(dateMatch[0], '')
+      .replace(amountMatches[0][0], '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!title) title = `Import z PDF (${selectedAcc})`;
+
+    const fingerprint = createTxFingerprint(date, absAmount, selectedAcc, title);
+    if (transactions.some(t => t.fingerprint === fingerprint)) {
+      duplicateCount++;
+      return;
+    }
+
+    const guess = guessCategory(title, rawAmount, selectedAcc);
+    rows.push({
+      date,
+      title,
+      account: selectedAcc,
+      amount: absAmount,
+      fingerprint,
+      type: guess.type,
+      category: guess.category,
+      needsReview: true // u PDF raději vždy označit ke kontrole
+    });
+  });
+
+  return { rows, duplicateCount };
+}
+
+parseCsvBtn.addEventListener('click', async () => {
   const file = csvFileInput.files[0];
   if (!file) {
-    csvStatus.textContent = 'Nejprve prosím vyber CSV soubor.';
+    csvStatus.textContent = 'Nejprve prosím vyber CSV nebo PDF soubor.';
     return;
   }
 
+  const selectedAcc = csvAccount.value;
+  const isPdf = file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf';
+
+  // --- VARIANTA 1: PDF ---
+  if (isPdf) {
+    if (!window.pdfjsLib) {
+      csvStatus.textContent = 'Knihovna PDF.js se nenačetla. Zkontroluj připojení k internetu.';
+      return;
+    }
+    csvStatus.textContent = 'Načítám PDF výpis...';
+    try {
+      const lines = await extractLinesFromPdf(file);
+      const { rows, duplicateCount } = parsePdfLinesToRows(lines, selectedAcc);
+      pendingCsvRows = rows;
+
+      if (pendingCsvRows.length === 0) {
+        csvPreviewContainer.style.display = 'none';
+        csvStatus.textContent = duplicateCount > 0
+          ? `Všechny nalezené transakce (${duplicateCount}) už v aplikaci existují.`
+          : 'V PDF se nepodařilo automaticky najít transakce (některé banky ukládají výpisy jako obrázek nebo mají nestandardní formát).';
+        return;
+      }
+
+      csvStatus.textContent = `Z PDF načteno ${pendingCsvRows.length} položek ke kontrole (přeskočeno duplicit: ${duplicateCount}).`;
+      renderCsvPreview();
+      csvPreviewContainer.style.display = 'block';
+    } catch (err) {
+      console.error('Chyba při čtení PDF:', err);
+      csvStatus.textContent = 'Chyba při čtení PDF: ' + err.message;
+    }
+    return;
+  }
+
+  // --- VARIANTA 2: CSV / TXT ---
   const reader = new FileReader();
   reader.onload = (e) => {
     const text = e.target.result;
@@ -483,7 +605,6 @@ parseCsvBtn.addEventListener('click', () => {
     if (amountIdx === -1) amountIdx = 1;
     if (titleIdx === -1) titleIdx = 2;
 
-    const selectedAcc = csvAccount.value;
     pendingCsvRows = [];
     let duplicateCount = 0;
 

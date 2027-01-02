@@ -9,6 +9,13 @@
   <link rel="stylesheet" href="style.css">
   <!-- Knihovna Chart.js pro grafy -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Knihovna PDF.js pro čtení PDF výpisů -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script>
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+  </script>
 </head>
 <body>
 <!-- Jednoduchá lišta pro přihlášení přes Google -->
@@ -100,7 +107,7 @@
           <option value="Trading212">Trading212</option>
           <option value="Portu (Děti)">Portu (Děti)</option>
         </select>
-        <input type="file" id="csvFileInput" accept=".csv,.txt">
+        <input type="file" id="csvFileInput" accept=".csv,.txt,.pdf">
         <button type="button" id="parseCsvBtn" class="btn-secondary">Načíst náhled</button>
       </div>
       <p id="csvStatus" class="muted-text"></p>
